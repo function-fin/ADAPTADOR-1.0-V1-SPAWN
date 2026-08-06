@@ -1,0 +1,374 @@
+-- ============================================
+-- PROJECT BACKPACK - ADAPTADOR COMPLETO (DESIGN REFINADO - ARCADE)
+-- ============================================
+_G.ScriptAdapter = _G.ScriptAdapter or {}
+_G.ScriptAdapter.Queue = _G.ScriptAdapter.Queue or {}
+_G.ScriptAdapter.RegisteredTools = _G.ScriptAdapter.RegisteredTools or {}
+_G.ScriptAdapter.IsDragging = false
+
+local MAX_SLOTS = 3
+_G.ScriptAdapter.HotbarSlots = _G.ScriptAdapter.HotbarSlots or {nil, nil, nil}
+
+local Adapter = _G.ScriptAdapter
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local lp = Players.LocalPlayer
+local playerGui = lp:WaitForChild("PlayerGui")
+
+if playerGui:FindFirstChild("ProjectBackpackGui") then
+    playerGui.ProjectBackpackGui:Destroy()
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "ProjectBackpackGui"
+screenGui.ResetOnSpawn = false
+
+pcall(function() screenGui.Parent = CoreGui end)
+if not screenGui.Parent then screenGui.Parent = playerGui end
+
+-- --- BOTÃO DE ABRIR / FECHAR MOCHILA (SEM BORDA BRANCA) ---
+local toggleBtn = Instance.new("ImageButton")
+toggleBtn.Name = "ToggleBackpackBtn"
+toggleBtn.Size = UDim2.new(0, 44, 0, 44)
+toggleBtn.Position = UDim2.new(0.5, -22, 0.02, 0)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+toggleBtn.BackgroundTransparency = 0.2
+toggleBtn.Image = "rbxassetid://73146839145612"
+toggleBtn.Active = true
+toggleBtn.Draggable = true
+toggleBtn.Parent = screenGui
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(0, 4)
+toggleCorner.Parent = toggleBtn
+
+-- --- PAINEL PRINCIPAL DA MOCHILA (INVENTÁRIO) ---
+local mainPanel = Instance.new("Frame")
+mainPanel.Name = "MainPanel"
+mainPanel.Size = UDim2.new(0, 248, 0, 258)
+mainPanel.Position = UDim2.new(0.5, -124, 0.25, 0)
+mainPanel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+mainPanel.BorderSizePixel = 0
+mainPanel.Visible = false
+mainPanel.Active = true
+mainPanel.Draggable = true
+mainPanel.Parent = screenGui
+
+Adapter.MainPanel = mainPanel
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(255, 255, 255)
+mainStroke.Thickness = 2.5
+mainStroke.Parent = mainPanel
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 4)
+mainCorner.Parent = mainPanel
+
+-- HEADER (CABEÇALHO)
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, -12, 0, 32)
+header.Position = UDim2.new(0, 6, 0, 6)
+header.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+header.BorderSizePixel = 0
+header.Parent = mainPanel
+
+local headerCorner = Instance.new("UICorner")
+headerCorner.CornerRadius = UDim.new(0, 3)
+headerCorner.Parent = header
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 1, 0)
+title.BackgroundTransparency = 1
+title.Text = "Project Backpack"
+title.TextColor3 = Color3.fromRGB(0, 0, 0)
+title.Font = Enum.Font.Arcade
+title.TextSize = 18
+title.Parent = header
+
+-- ÁREA SCROLLABLE DOS TOOLS
+local scrollFrame = Instance.new("ScrollingFrame")
+scrollFrame.Name = "ToolsScroll"
+scrollFrame.Size = UDim2.new(1, -12, 1, -50)
+scrollFrame.Position = UDim2.new(0, 6, 0, 44)
+scrollFrame.BackgroundTransparency = 1
+scrollFrame.BorderSizePixel = 0
+scrollFrame.ScrollBarThickness = 4
+scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(255, 255, 255)
+scrollFrame.Parent = mainPanel
+
+local scrollPadding = Instance.new("UIPadding")
+scrollPadding.PaddingLeft = UDim.new(0, 4)
+scrollPadding.PaddingTop = UDim.new(0, 4)
+scrollPadding.Parent = scrollFrame
+
+local grid = Instance.new("UIGridLayout")
+grid.CellSize = UDim2.new(0, 68, 0, 68)
+grid.CellPadding = UDim2.new(0, 8, 0, 8)
+grid.HorizontalAlignment = Enum.HorizontalAlignment.Left
+grid.VerticalAlignment = Enum.VerticalAlignment.Top
+grid.SortOrder = Enum.SortOrder.LayoutOrder
+grid.Parent = scrollFrame
+
+-- --- CONTAINER DA HOTBAR (SLOTS INFERIORES) ---
+local hotbarContainer = Instance.new("Frame")
+hotbarContainer.Name = "HotbarContainer"
+hotbarContainer.Size = UDim2.new(0, 0, 0, 72)
+hotbarContainer.Position = UDim2.new(0.5, 0, 0.78, 0)
+hotbarContainer.AnchorPoint = Vector2.new(0.5, 0)
+hotbarContainer.BackgroundTransparency = 1
+hotbarContainer.AutomaticSize = Enum.AutomaticSize.X
+hotbarContainer.Parent = screenGui
+
+local hotbarLayout = Instance.new("UIListLayout")
+hotbarLayout.FillDirection = Enum.FillDirection.Horizontal
+hotbarLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+hotbarLayout.SortOrder = Enum.SortOrder.LayoutOrder
+hotbarLayout.Padding = UDim.new(0, 10)
+hotbarLayout.Parent = hotbarContainer
+
+-- CRIANDO OS SLOTS DA HOTBAR
+local hotbarSlotFrames = {}
+for i = 1, MAX_SLOTS do
+    local slotFrame = Instance.new("Frame")
+    slotFrame.Name = "Slot_" .. i
+    slotFrame.Size = UDim2.new(0, 68, 0, 68)
+    slotFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    slotFrame.BackgroundTransparency = 0.3
+    slotFrame.Visible = false
+    slotFrame.Parent = hotbarContainer
+
+    local sStroke = Instance.new("UIStroke")
+    sStroke.Color = Color3.fromRGB(255, 255, 255)
+    sStroke.Thickness = 2
+    sStroke.Parent = slotFrame
+
+    local sCorner = Instance.new("UICorner")
+    sCorner.CornerRadius = UDim.new(0, 4)
+    sCorner.Parent = slotFrame
+
+    hotbarSlotFrames[i] = slotFrame
+end
+
+-- --- ATUALIZADOR E RE-RENDERIZADOR DA UI ---
+function Adapter:RefreshUI()
+    local lastOccupied = 0
+    for i = 1, MAX_SLOTS do
+        if Adapter.HotbarSlots[i] ~= nil then
+            lastOccupied = i
+        end
+    end
+
+    local visibleLimit = lastOccupied
+    if Adapter.IsDragging then
+        visibleLimit = math.min(MAX_SLOTS, math.max(1, lastOccupied + 1))
+    end
+
+    for i = 1, MAX_SLOTS do
+        local slotContainer = hotbarSlotFrames[i]
+
+        for _, child in pairs(slotContainer:GetChildren()) do
+            if child:IsA("GuiObject") and not child:IsA("UIStroke") and not child:IsA("UICorner") then
+                child.Parent = nil
+            end
+        end
+
+        local toolData = Adapter.HotbarSlots[i]
+        if toolData and toolData.ButtonUI then
+            toolData.ButtonUI.Size = UDim2.new(1, 0, 1, 0)
+            toolData.ButtonUI.Position = UDim2.new(0, 0, 0, 0)
+            toolData.ButtonUI.Font = Enum.Font.Arcade
+            toolData.ButtonUI.Parent = slotContainer
+            slotContainer.Visible = true
+        else
+            slotContainer.Visible = (i <= visibleLimit)
+        end
+    end
+
+    for _, child in pairs(scrollFrame:GetChildren()) do
+        if child:IsA("GuiObject") and not child:IsA("UIGridLayout") and not child:IsA("UIPadding") then
+            child.Parent = nil
+        end
+    end
+
+    for id, toolData in pairs(Adapter.RegisteredTools) do
+        local inHotbar = false
+        for i = 1, MAX_SLOTS do
+            if Adapter.HotbarSlots[i] and Adapter.HotbarSlots[i].Id == id then
+                inHotbar = true
+                break
+            end
+        end
+
+        if not inHotbar and toolData.ButtonUI then
+            toolData.ButtonUI.Size = UDim2.new(0, 68, 0, 68)
+            toolData.ButtonUI.Position = UDim2.new(0, 0, 0, 0)
+            toolData.ButtonUI.Font = Enum.Font.Arcade
+            toolData.ButtonUI.Parent = scrollFrame
+        end
+    end
+end
+
+-- --- LÓGICA DE ARRASTO (DRAG & DROP) ---
+local function SetupDragAndDrop(toolData)
+    local btn = toolData.ButtonUI
+    if not btn then return end
+
+    btn.Font = Enum.Font.Arcade
+
+    local isDragging = false
+    local dragProxy = nil
+    local dragConn = nil
+    local startPos = nil
+    local dragThreshold = 8
+
+    btn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            startPos = UserInputService:GetMouseLocation()
+
+            dragConn = RunService.RenderStepped:Connect(function()
+                local mPos = UserInputService:GetMouseLocation()
+
+                if not isDragging and startPos and (mPos - startPos).Magnitude > dragThreshold then
+                    isDragging = true
+                    Adapter.IsDragging = true
+                    Adapter:RefreshUI()
+
+                    dragProxy = btn:Clone()
+                    dragProxy.Size = UDim2.new(0, 68, 0, 68)
+                    dragProxy.Font = Enum.Font.Arcade
+                    dragProxy.AnchorPoint = Vector2.new(0.5, 0.5)
+                    dragProxy.ZIndex = 100
+                    dragProxy.BackgroundTransparency = 0.2
+                    dragProxy.Parent = screenGui
+                end
+
+                if isDragging and dragProxy then
+                    dragProxy.Position = UDim2.new(0, mPos.X, 0, mPos.Y - 36)
+                end
+            end)
+        end
+    end)
+
+    local function FinalizarArrasto()
+        if dragConn then
+            dragConn:Disconnect()
+            dragConn = nil
+        end
+
+        if isDragging then
+            isDragging = false
+            Adapter.IsDragging = false
+
+            if dragProxy then
+                dragProxy:Destroy()
+                dragProxy = nil
+            end
+
+            local mousePos = UserInputService:GetMouseLocation()
+
+            local targetSlotIndex = nil
+            for i = 1, MAX_SLOTS do
+                local slotFrame = hotbarSlotFrames[i]
+                if slotFrame.Visible then
+                    local pos = slotFrame.AbsolutePosition
+                    local size = slotFrame.AbsoluteSize
+
+                    if mousePos.X >= pos.X and mousePos.X <= pos.X + size.X and
+                       mousePos.Y >= pos.Y and mousePos.Y <= pos.Y + size.Y then
+                        targetSlotIndex = i
+                        break
+                    end
+                end
+            end
+
+            local currentSlotIndex = nil
+            for i = 1, MAX_SLOTS do
+                if Adapter.HotbarSlots[i] and Adapter.HotbarSlots[i].Id == toolData.Id then
+                    currentSlotIndex = i
+                    break
+                end
+            end
+
+            if targetSlotIndex then
+                if currentSlotIndex then
+                    local itemNoAlvo = Adapter.HotbarSlots[targetSlotIndex]
+                    Adapter.HotbarSlots[targetSlotIndex] = toolData
+                    Adapter.HotbarSlots[currentSlotIndex] = itemNoAlvo
+                else
+                    Adapter.HotbarSlots[targetSlotIndex] = toolData
+                end
+            else
+                local mainPos = mainPanel.AbsolutePosition
+                local mainSize = mainPanel.AbsoluteSize
+                local dentroDaMochila = (mousePos.X >= mainPos.X and mousePos.X <= mainPos.X + mainSize.X and
+                                        mousePos.Y >= mainPos.Y and mousePos.Y <= mainPos.Y + mainSize.Y)
+
+                if dentroDaMochila or not mainPanel.Visible then
+                    if currentSlotIndex then
+                        Adapter.HotbarSlots[currentSlotIndex] = nil
+                    end
+                end
+            end
+
+            Adapter:RefreshUI()
+        end
+
+        startPos = nil
+    end
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            FinalizarArrasto()
+        end
+    end)
+end
+
+function Adapter:RegisterTool(toolData)
+    Adapter.RegisteredTools[toolData.Id] = toolData
+    SetupDragAndDrop(toolData)
+    Adapter:RefreshUI()
+end
+
+-- --- DESTRUIÇÃO COMPLETA DO ADAPTADOR E FERRAMENTAS ---
+local function DestruirAdaptador()
+    for _, toolData in pairs(Adapter.RegisteredTools) do
+        if toolData.OnUnequip then
+            pcall(function() toolData.OnUnequip() end)
+        end
+        if toolData.ButtonUI then
+            pcall(function() toolData.ButtonUI:Destroy() end)
+        end
+    end
+
+    Adapter.RegisteredTools = {}
+    Adapter.HotbarSlots = {nil, nil, nil}
+    _G.ScriptAdapter = nil
+
+    screenGui:Destroy()
+end
+
+-- --- LÓGICA DE CLIQUE ÚNICO E DUPLO CLIQUE RÁPIDO ---
+local ultimoClique = 0
+local INTERVALO_DUPLO_CLIQUE = 0.35 -- segundos para detectar duplo clique
+
+toggleBtn.MouseButton1Click:Connect(function()
+    local agora = tick()
+    if (agora - ultimoClique) <= INTERVALO_DUPLO_CLIQUE then
+        DestruirAdaptador()
+    else
+        mainPanel.Visible = not mainPanel.Visible
+    end
+    ultimoClique = agora
+end)
+
+-- Processa ferramentas enviadas para a fila antes da inicialização
+for _, pendingTool in ipairs(Adapter.Queue) do
+    Adapter:RegisterTool(pendingTool)
+end
+Adapter.Queue = {}
+
+Adapter:RefreshUI()
