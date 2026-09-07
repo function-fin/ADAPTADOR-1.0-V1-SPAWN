@@ -303,7 +303,7 @@ local function SetupDragAndDrop(toolData)
                     local itemNoAlvo = Adapter.HotbarSlots[targetSlotIndex]
                     Adapter.HotbarSlots[targetSlotIndex] = toolData
                     Adapter.HotbarSlots[currentSlotIndex] = itemNoAlvo
-                    
+
                     if toolData.OnEquip then toolData.OnEquip() end
                 else
                     Adapter.HotbarSlots[targetSlotIndex] = toolData
@@ -344,7 +344,7 @@ end
 
 local function RegistrarToolNativa(tool)
     if not tool:IsA("Tool") then return end
-    
+
     local toolId = "Brookhaven_" .. tool.Name
     if Adapter.RegisteredTools[toolId] then return end
 
@@ -384,7 +384,7 @@ local function RegistrarToolNativa(tool)
 
     btn.MouseButton1Click:Connect(function()
         if Adapter.IsDragging then return end
-        
+
         local char = lp.Character
         if not char or not char:FindFirstChild("Humanoid") then return end
 
@@ -419,7 +419,7 @@ end
 -- Monitora a Backpack e o Character para capturar novas Tools do Brookhaven
 local function ConectarMochilaNativa()
     local backpack = lp:WaitForChild("Backpack")
-    
+
     backpack.ChildAdded:Connect(RegistrarToolNativa)
     for _, item in ipairs(backpack:GetChildren()) do
         RegistrarToolNativa(item)
@@ -439,6 +439,26 @@ local function ConectarMochilaNativa()
 end
 
 task.spawn(ConectarMochilaNativa)
+
+-- --- DESTRUIÇÃO COMPLETA E LIMPEZA DA INTERFACE ---
+local function DestruirAdaptador()
+    for _, toolData in pairs(Adapter.RegisteredTools) do
+        if toolData.OnUnequip then
+            pcall(function() toolData.OnUnequip() end)
+        end
+        if toolData.ButtonUI then
+            pcall(function() toolData.ButtonUI:Destroy() end)
+        end
+    end
+
+    Adapter.RegisteredTools = {}
+    Adapter.HotbarSlots = {nil, nil, nil}
+    _G.ScriptAdapter = nil
+
+    if screenGui then
+        screenGui:Destroy()
+    end
+end
 
 local ultimoClique = 0
 local INTERVALO_DUPLO_CLIQUE = 0.35
