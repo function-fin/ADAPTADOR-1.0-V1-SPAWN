@@ -178,7 +178,9 @@ function Adapter:RefreshUI()
         if toolData and toolData.ButtonUI then
             toolData.ButtonUI.Size = UDim2.new(1, 0, 1, 0)
             toolData.ButtonUI.Position = UDim2.new(0, 0, 0, 0)
-            toolData.ButtonUI.Font = Enum.Font.Arcade
+            if toolData.ButtonUI:IsA("TextButton") then
+                toolData.ButtonUI.Font = Enum.Font.Arcade
+            end
             toolData.ButtonUI.Parent = slotContainer
             slotContainer.Visible = true
         else
@@ -204,18 +206,21 @@ function Adapter:RefreshUI()
         if not inHotbar and toolData.ButtonUI then
             toolData.ButtonUI.Size = UDim2.new(0, 68, 0, 68)
             toolData.ButtonUI.Position = UDim2.new(0, 0, 0, 0)
-            toolData.ButtonUI.Font = Enum.Font.Arcade
+            if toolData.ButtonUI:IsA("TextButton") then
+                toolData.ButtonUI.Font = Enum.Font.Arcade
+            end
             toolData.ButtonUI.Parent = scrollFrame
         end
     end
 end
 
--- --- LÓGICA DE ARRASTO (DRAG & DROP) ---
 local function SetupDragAndDrop(toolData)
     local btn = toolData.ButtonUI
     if not btn then return end
 
-    btn.Font = Enum.Font.Arcade
+    if btn:IsA("TextButton") then
+        btn.Font = Enum.Font.Arcade
+    end
 
     local isDragging = false
     local dragProxy = nil
@@ -237,7 +242,9 @@ local function SetupDragAndDrop(toolData)
 
                     dragProxy = btn:Clone()
                     dragProxy.Size = UDim2.new(0, 68, 0, 68)
-                    dragProxy.Font = Enum.Font.Arcade
+                    if dragProxy:IsA("TextButton") then
+                        dragProxy.Font = Enum.Font.Arcade
+                    end
                     dragProxy.AnchorPoint = Vector2.new(0.5, 0.5)
                     dragProxy.ZIndex = 100
                     dragProxy.BackgroundTransparency = 0.2
@@ -296,8 +303,11 @@ local function SetupDragAndDrop(toolData)
                     local itemNoAlvo = Adapter.HotbarSlots[targetSlotIndex]
                     Adapter.HotbarSlots[targetSlotIndex] = toolData
                     Adapter.HotbarSlots[currentSlotIndex] = itemNoAlvo
+                    
+                    if toolData.OnEquip then toolData.OnEquip() end
                 else
                     Adapter.HotbarSlots[targetSlotIndex] = toolData
+                    if toolData.OnEquip then toolData.OnEquip() end
                 end
             else
                 local mainPos = mainPanel.AbsolutePosition
@@ -308,6 +318,7 @@ local function SetupDragAndDrop(toolData)
                 if dentroDaMochila or not mainPanel.Visible then
                     if currentSlotIndex then
                         Adapter.HotbarSlots[currentSlotIndex] = nil
+                        if toolData.OnUnequip then toolData.OnUnequip() end
                     end
                 end
             end
@@ -331,27 +342,106 @@ function Adapter:RegisterTool(toolData)
     Adapter:RefreshUI()
 end
 
--- --- DESTRUIÇÃO COMPLETA DO ADAPTADOR E FERRAMENTAS ---
-local function DestruirAdaptador()
-    for _, toolData in pairs(Adapter.RegisteredTools) do
-        if toolData.OnUnequip then
-            pcall(function() toolData.OnUnequip() end)
-        end
-        if toolData.ButtonUI then
-            pcall(function() toolData.ButtonUI:Destroy() end)
-        end
+local function RegistrarToolNativa(tool)
+    if not tool:IsA("Tool") then return end
+    
+    local toolId = "Brookhaven_" .. tool.Name
+    if Adapter.RegisteredTools[toolId] then return end
+
+    local btn
+    if tool.TextureId ~= "" then
+
+        local imgBtn = Instance.new("ImageButton")
+        imgBtn.Name = tool.Name
+        imgBtn.Size = UDim2.new(0, 68, 0, 68)
+        imgBtn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        imgBtn.BorderSizePixel = 0
+        imgBtn.Image = tool.TextureId
+        btn = imgBtn
+    else
+
+        local txtBtn = Instance.new("TextButton")
+        txtBtn.Name = tool.Name
+        txtBtn.Size = UDim2.new(0, 68, 0, 68)
+        txtBtn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        txtBtn.BorderSizePixel = 0
+        txtBtn.Text = string.upper(tool.Name)
+        txtBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        txtBtn.Font = Enum.Font.Arcade
+        txtBtn.TextScaled = true
+        txtBtn.TextWrapped = true
+        btn = txtBtn
     end
 
-    Adapter.RegisteredTools = {}
-    Adapter.HotbarSlots = {nil, nil, nil}
-    _G.ScriptAdapter = nil
+    local uiStroke = Instance.new("UIStroke")
+    uiStroke.Color = Color3.fromRGB(255, 255, 255)
+    uiStroke.Thickness = 2
+    uiStroke.Parent = btn
 
-    screenGui:Destroy()
+    local uiCorner = Instance.new("UICorner")
+    uiCorner.CornerRadius = UDim.new(0, 4)
+    uiCorner.Parent = btn
+
+    btn.MouseButton1Click:Connect(function()
+        if Adapter.IsDragging then return end
+        
+        local char = lp.Character
+        if not char or not char:FindFirstChild("Humanoid") then return end
+
+        if tool.Parent == char then
+            char.Humanoid:UnequipTools()
+        else
+            char.Humanoid:EquipTool(tool)
+        end
+    end)
+
+    local toolData = {
+        Id = toolId,
+        ToolInstance = tool,
+        ButtonUI = btn,
+        OnEquip = function()
+            local char = lp.Character
+            if char and char:FindFirstChild("Humanoid") and tool.Parent ~= char then
+                char.Humanoid:EquipTool(tool)
+            end
+        end,
+        OnUnequip = function()
+            local char = lp.Character
+            if char and char:FindFirstChild("Humanoid") and tool.Parent == char then
+                char.Humanoid:UnequipTools()
+            end
+        end
+    }
+
+    Adapter:RegisterTool(toolData)
 end
 
--- --- LÓGICA DE CLIQUE ÚNICO E DUPLO CLIQUE RÁPIDO ---
+-- Monitora a Backpack e o Character para capturar novas Tools do Brookhaven
+local function ConectarMochilaNativa()
+    local backpack = lp:WaitForChild("Backpack")
+    
+    backpack.ChildAdded:Connect(RegistrarToolNativa)
+    for _, item in ipairs(backpack:GetChildren()) do
+        RegistrarToolNativa(item)
+    end
+
+    local function ConectarCharacter(char)
+        if not char then return end
+        char.ChildAdded:Connect(function(child)
+            if child:IsA("Tool") then
+                RegistrarToolNativa(child)
+            end
+        end)
+    end
+
+    if lp.Character then ConectarCharacter(lp.Character) end
+    lp.CharacterAdded:Connect(ConectarCharacter)
+end
+
+task.spawn(ConectarMochilaNativa)
+
 local ultimoClique = 0
-local INTERVALO_DUPLO_CLIQUE = 0.35 -- segundos para detectar duplo clique
+local INTERVALO_DUPLO_CLIQUE = 0.35
 
 toggleBtn.MouseButton1Click:Connect(function()
     local agora = tick()
