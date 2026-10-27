@@ -22,9 +22,22 @@ end
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "ProjectBackpackGui"
 screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
 
 pcall(function() screenGui.Parent = CoreGui end)
 if not screenGui.Parent then screenGui.Parent = playerGui end
+
+-- // CONFIGURAÇÃO DE UISCALE SOLICITADA
+local UiScale = Instance.new("UIScale", screenGui)
+local function UpdateUIScale()
+    if not UserInputService.TouchEnabled then
+        UiScale.Scale = 1.9 -- 90% maior no PC
+    else
+        UiScale.Scale = 1.0 -- Tamanho padrão no mobile
+    end
+end
+UpdateUIScale()
+UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(UpdateUIScale)
 
 -- --- BOTÃO DE ABRIR / FECHAR MOCHILA (SEM BORDA BRANCA) ---
 local toggleBtn = Instance.new("ImageButton")
@@ -350,7 +363,6 @@ local function RegistrarToolNativa(tool)
 
     local btn
     if tool.TextureId ~= "" then
-
         local imgBtn = Instance.new("ImageButton")
         imgBtn.Name = tool.Name
         imgBtn.Size = UDim2.new(0, 68, 0, 68)
@@ -359,7 +371,6 @@ local function RegistrarToolNativa(tool)
         imgBtn.Image = tool.TextureId
         btn = imgBtn
     else
-
         local txtBtn = Instance.new("TextButton")
         txtBtn.Name = tool.Name
         txtBtn.Size = UDim2.new(0, 68, 0, 68)
